@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZOSH | 지능형 통계 리포트</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&family=Noto+Sans+KR:wght@300;400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <style>
+        body { font-family: 'Outfit', 'Noto Sans KR', sans-serif; overflow: hidden; }
+        .view-content { display: none; animation: slideIn 0.5s ease-out forwards; }
+        .view-content.active { display: block; }
+        
+        /* Stats Visuals */
+        .stats-chart { display: flex; align-items: flex-end; justify-content: space-between; height: 180px; padding: 2rem 1rem; background: rgba(255,255,255,0.02); border-radius: 20px; border: 1px solid var(--glass-border); margin-top: 1rem; }
+        .bar { width: 30px; border-radius: 8px 8px 0 0; background: var(--accent-cyan); position: relative; transition: height 1s ease-out; }
+        .bar::after { content: attr(data-label); position: absolute; bottom: -25px; left: 50%; transform: translateX(-50%); font-size: 0.7rem; color: var(--text-secondary); }
+        .bar-value { position: absolute; top: -20px; left: 50%; transform: translateX(-50%); font-size: 0.7rem; font-weight: 700; color: var(--accent-cyan); opacity: 0; transition: 0.3s; }
+        .bar:hover .bar-value { opacity: 1; }
+        
+        .stat-card { background: rgba(255,255,255,0.03); padding: 1.5rem; border-radius: 20px; flex: 1; text-align: center; border: 1px solid var(--glass-border); }
+        .stat-card h4 { font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 0.5rem; }
+        .stat-card p { font-size: 1.5rem; font-weight: 800; color: var(--accent-magenta); }
+
+        /* Animation */
+        @keyframes chartGrow { from { height: 0; } to { height: var(--h); } }
+    </style>
+</head>
+<body>
+    <aside class="sidebar">
+        <div class="logo">ZOSH.</div>
+        <nav style="margin-top: 2rem;">
+            <ul class="nav-links">
+                <li class="nav-item active" data-view="dashboard">대시보드</li>
+                <li class="nav-item">통계 인사이트</li>
+                <li class="nav-item" data-view="focus">집중 모드</li>
+            </ul>
+        </nav>
+        <div style="margin-top: auto;">
+            <div class="glass-card" style="padding: 1rem; border-radius: 16px; background: rgba(0, 242, 255, 0.03);">
+                <p id="totalWeeklyStatus" style="font-weight: 700; color: var(--accent-cyan);">주간 총 성취 78%</p>
+            </div>
+        </div>
+    </aside>
+
+    <main class="main-dashboard">
+        <section id="dashboardView" class="view-content active">
+            <header class="dashboard-header">
+                <h1 style="font-size: 2.2rem; font-weight: 800;">ZOSH 대시보드</h1>
+                <p style="color: var(--text-secondary); margin-top: 0.5rem;">작업을 클릭하여 상세 통계를 확인하세요.</p>
+            </header>
+
+            <section class="dashboard-grid" style="grid-template-columns: 2fr 1fr;">
+                <div class="glass-card">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+                        <h2>현재 진행 목표</h2>
+                        <button id="addTaskBtn" style="background: var(--accent-magenta); color: #fff; border: none; padding: 0.8rem 1.5rem; border-radius: 12px; font-weight: 700;">+ 새 목표</button>
+                    </div>
+                    <div id="taskList"></div>
+                </div>
+
+                <div class="goals-section">
+                    <div class="glass-card" style="text-align: center;">
+                        <span style="font-size: 0.8rem; color: var(--text-secondary);">WEEKLY TOTAL</span>
+                        <div class="progress-container" style="position: relative; margin: 1.5rem 0;">
+                            <svg class="circle-progress" viewBox="0 0 160 160" style="width: 170px; height: 170px; transform: rotate(-90deg);">
+                                <circle class="circle-bg" cx="80" cy="80" r="70"></circle>
+                                <circle class="circle-value" cx="80" cy="80" r="70" id="weeklyProgress"></circle>
+                            </svg>
+                            <p id="weeklyPercent" style="font-size: 2.2rem; font-weight: 800; color: var(--accent-cyan); position: absolute; top:50%; left:50%; transform: translate(-50%, -50%);">0%</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </section>
+
+        <!-- Focus View -->
+        <section id="focusView" class="view-content">
+            <div class="glass-card" style="text-align:center; padding: 5rem 2rem;">
+                <p id="focusTaskName" style="color: var(--accent-cyan); font-weight: 700; margin-bottom: 2rem; font-size: 1.5rem;">집중할 목표를 대시보드에서 클릭해 주세요.</p>
+                <div class="timer-display" id="timerDisplay">25:00</div>
+                <div style="display: flex; gap: 1.5rem; margin-top: 3rem; justify-content:center;">
+                    <button class="focus-btn start" id="startTimerBtn">집중 시작</button>
+                    <button class="focus-btn stop" id="resetTimerBtn">초기화</button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Stats Detail Modal (New) -->
+    <div id="statsModal" class="modal-overlay" style="display: none;">
+        <div class="glass-card modal-content" style="width: 650px; border-top: 5px solid var(--accent-cyan);">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <h2 id="statsTaskName" style="font-size: 1.8rem;">목표 분석 리포트</h2>
+                <button id="closeStatsBtn" style="background:none; border:none; color:var(--text-secondary); cursor:pointer; font-size: 1.5rem;">×</button>
+            </div>
+            
+            <div style="display:flex; gap: 1rem; margin-top: 2rem;">
+                <div class="stat-card"><h4>🔥 현재 스트릭</h4><p id="statStreak">12일째</p></div>
+                <div class="stat-card"><h4>⏱️ 평균 소요</h4><p id="statAvg">2.4h</p></div>
+                <div class="stat-card"><h4>🏆 최고 기록</h4><p id="statBest">4.1h</p></div>
+            </div>
+
+            <h3 style="margin-top: 2.5rem; font-size: 1.1rem; color: var(--text-secondary);">지난 7일간 성취 트렌드</h3>
+            <div class="stats-chart" id="statsChart">
+                <!-- Bar Chart injected by JS -->
+            </div>
+
+            <div style="margin-top: 2rem; padding: 1.5rem; background: rgba(0, 242, 255, 0.03); border-radius: 16px;">
+                <h4 style="color: var(--accent-cyan); font-size: 0.9rem; margin-bottom: 0.5rem;">💡 ZOSH 분석 어드바이스</h4>
+                <p style="font-size: 0.9rem; color: var(--text-primary); line-height: 1.5;">현재 페이스를 유지할 경우 금요일 밤에 주간 목표를 달성할 것으로 예상됩니다. 목요일의 집중력이 가장 낮으니 주의하세요!</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Task Modal -->
+    <div id="taskModal" class="modal-overlay" style="display: none;">
+        <div class="glass-card modal-content" style="width: 450px;">
+            <h2>새로운 ZOSH 목표</h2>
+            <div style="margin-top: 1.5rem; display: flex; flex-direction: column; gap: 1.25rem;">
+                <div class="type-selector"><button class="type-btn active" data-type="time">시간</button><button class="type-btn" data-type="count">횟수</button></div>
+                <div class="input-group"><label>목표 이름</label><input type="text" id="modalTaskName"></div>
+                <div id="timeInputGroup" style="display:flex; gap: 1rem;"><input type="number" id="targetH" placeholder="시간"> <input type="number" id="targetM" placeholder="분"></div>
+                <div id="countInputGroup" style="display:none;"><input type="number" id="targetCount" placeholder="총 횟수"></div>
+                <button id="saveTaskBtn" style="background:var(--accent-cyan); color:#000; padding:1rem; border-radius:12px; font-weight:700;">추가</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
